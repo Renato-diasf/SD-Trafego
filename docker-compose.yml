@@ -1,0 +1,200 @@
+services:
+  rabbitmq:
+    build:
+      context: .
+      dockerfile: Dockerfile.rabbitmq
+    container_name: sd-rabbitmq
+    hostname: rabbitmq
+    ports:
+      - "15672:15672"
+    networks:
+      - traffic-net
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  chaos-proxy:
+    build: .
+    container_name: sd-chaos-proxy
+    command: python -m src.chaos_proxy
+    environment:
+      NODE_ID: chaos-proxy
+      PROXY_LISTEN_PORT: "5672"
+      PROXY_TARGET_HOST: rabbitmq
+      PROXY_TARGET_PORT: "5672"
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    ports:
+      - "5672:5672"
+    networks:
+      - traffic-net
+    volumes:
+      - chaos-config:/chaos
+    restart: unless-stopped
+
+  time-coordinator:
+    build: .
+    container_name: sd-time-coordinator
+    command: python -m src.time_coordinator
+    environment:
+      NODE_ID: time-coordinator
+      RABBITMQ_HOST: chaos-proxy
+    depends_on:
+      chaos-proxy:
+        condition: service_started
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - traffic-net
+    restart: unless-stopped
+
+  sensor-a:
+    build: .
+    container_name: sd-sensor-a
+    command: python -m src.sensor
+    environment:
+      NODE_ID: sensor-a
+      INTERSECTION_ID: centro
+      RABBITMQ_HOST: chaos-proxy
+      CLOCK_DRIFT_PPM: "45000"
+      PUBLISH_INTERVAL_SECONDS: "1.4"
+    depends_on:
+      chaos-proxy:
+        condition: service_started
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - traffic-net
+    restart: unless-stopped
+
+  sensor-b:
+    build: .
+    container_name: sd-sensor-b
+    command: python -m src.sensor
+    environment:
+      NODE_ID: sensor-b
+      INTERSECTION_ID: avenida
+      RABBITMQ_HOST: chaos-proxy
+      CLOCK_DRIFT_PPM: "-30000"
+      PUBLISH_INTERVAL_SECONDS: "1.7"
+    depends_on:
+      chaos-proxy:
+        condition: service_started
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - traffic-net
+    restart: unless-stopped
+
+  sensor-c:
+    build: .
+    container_name: sd-sensor-c
+    command: python -m src.sensor
+    environment:
+      NODE_ID: sensor-c
+      INTERSECTION_ID: escola
+      RABBITMQ_HOST: chaos-proxy
+      CLOCK_DRIFT_PPM: "70000"
+      PUBLISH_INTERVAL_SECONDS: "2.1"
+    depends_on:
+      chaos-proxy:
+        condition: service_started
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - traffic-net
+    restart: unless-stopped
+
+  actuator-1:
+    build: .
+    container_name: sd-actuator-1
+    command: python -m src.actuator
+    environment:
+      NODE_ID: actuator-1
+      ACTUATOR_ID: "1"
+      TOTAL_ACTUATORS: "4"
+      RABBITMQ_HOST: chaos-proxy
+    depends_on:
+      chaos-proxy:
+        condition: service_started
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - traffic-net
+    volumes:
+      - actuator-1-state:/state
+    restart: unless-stopped
+
+  actuator-2:
+    build: .
+    container_name: sd-actuator-2
+    command: python -m src.actuator
+    environment:
+      NODE_ID: actuator-2
+      ACTUATOR_ID: "2"
+      TOTAL_ACTUATORS: "4"
+      RABBITMQ_HOST: chaos-proxy
+    depends_on:
+      chaos-proxy:
+        condition: service_started
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - traffic-net
+    volumes:
+      - actuator-2-state:/state
+    restart: unless-stopped
+
+  actuator-3:
+    build: .
+    container_name: sd-actuator-3
+    command: python -m src.actuator
+    environment:
+      NODE_ID: actuator-3
+      ACTUATOR_ID: "3"
+      TOTAL_ACTUATORS: "4"
+      RABBITMQ_HOST: chaos-proxy
+    depends_on:
+      chaos-proxy:
+        condition: service_started
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - traffic-net
+    volumes:
+      - actuator-3-state:/state
+    restart: unless-stopped
+
+  actuator-4:
+    build: .
+    container_name: sd-actuator-4
+    command: python -m src.actuator
+    environment:
+      NODE_ID: actuator-4
+      ACTUATOR_ID: "4"
+      TOTAL_ACTUATORS: "4"
+      RABBITMQ_HOST: chaos-proxy
+    depends_on:
+      chaos-proxy:
+        condition: service_started
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - traffic-net
+    volumes:
+      - actuator-4-state:/state
+    restart: unless-stopped
+
+networks:
+  traffic-net:
+    driver: bridge
+
+volumes:
+  actuator-1-state:
+  actuator-2-state:
+  actuator-3-state:
+  actuator-4-state:
+  chaos-config:
